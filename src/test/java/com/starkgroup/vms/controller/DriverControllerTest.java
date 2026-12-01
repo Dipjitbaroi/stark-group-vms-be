@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 import com.starkgroup.vms.dto.DriverRequest;
 import com.starkgroup.vms.dto.DriverResponse;
+import com.starkgroup.vms.dto.PageResponse;
 import com.starkgroup.vms.exception.DriverNotFoundException;
 import com.starkgroup.vms.exception.DuplicateLicenseNumberException;
 import com.starkgroup.vms.exception.GlobalExceptionHandler;
@@ -78,6 +79,32 @@ class DriverControllerTest {
                 .andExpect(jsonPath("$", hasSize(1)))
                 .andExpect(jsonPath("$[0].name", is("James Rhodes")))
                 .andExpect(jsonPath("$[0].licenseNumber", is("DL-STK-9011")));
+    }
+
+    @Test
+    @DisplayName("GET /api/drivers?page=0&size=8 returns paginated PageResponse")
+    void getDriversPaginated_Returns200AndPageResponse() throws Exception {
+        DriverResponse resp = new DriverResponse(
+                1L, "James Rhodes", "DL-STK-9011", LocalDate.now().plusYears(2),
+                "+1-555-0191", "j.rhodes@starkgroup.com", "ACTIVE",
+                null, null, LocalDateTime.now(), LocalDateTime.now()
+        );
+        PageResponse<DriverResponse> pageResp = new PageResponse<>(
+                List.of(resp), 0, 8, 1L, 1, true, true
+        );
+
+        when(driverService.getDriversPaginated(any(), any(), any())).thenReturn(pageResp);
+
+        mockMvc.perform(get("/api/drivers")
+                        .param("page", "0")
+                        .param("size", "8")
+                        .param("sortBy", "name")
+                        .param("sortDir", "asc"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content", hasSize(1)))
+                .andExpect(jsonPath("$.content[0].name", is("James Rhodes")))
+                .andExpect(jsonPath("$.totalElements", is(1)))
+                .andExpect(jsonPath("$.totalPages", is(1)));
     }
 
     @Test

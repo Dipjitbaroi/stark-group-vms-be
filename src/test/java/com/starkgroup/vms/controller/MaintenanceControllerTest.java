@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 import com.starkgroup.vms.dto.MaintenanceRecordRequest;
 import com.starkgroup.vms.dto.MaintenanceRecordResponse;
+import com.starkgroup.vms.dto.PageResponse;
 import com.starkgroup.vms.exception.GlobalExceptionHandler;
 import com.starkgroup.vms.service.MaintenanceService;
 import org.junit.jupiter.api.BeforeEach;
@@ -99,6 +100,32 @@ class MaintenanceControllerTest {
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.id", is(2)))
                 .andExpect(jsonPath("$.cost", is(450.00)));
+    }
+
+    @Test
+    @DisplayName("GET /api/maintenance?page=0&size=8 returns paginated PageResponse")
+    void getMaintenancePaginated_Returns200AndPageResponse() throws Exception {
+        MaintenanceRecordResponse resp = new MaintenanceRecordResponse(
+                1L, 5L, "STK-8421", LocalDate.now().minusDays(2), "Oil Change",
+                new BigDecimal("250.00"), "Speedy Lube", "Replaced oil", "COMPLETED",
+                LocalDateTime.now(), LocalDateTime.now()
+        );
+        PageResponse<MaintenanceRecordResponse> pageResp = new PageResponse<>(
+                List.of(resp), 0, 8, 1L, 1, true, true
+        );
+
+        when(maintenanceService.getRecordsPaginated(any(), any(), any())).thenReturn(pageResp);
+
+        mockMvc.perform(get("/api/maintenance")
+                        .param("page", "0")
+                        .param("size", "8")
+                        .param("sortBy", "cost")
+                        .param("sortDir", "desc"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content", hasSize(1)))
+                .andExpect(jsonPath("$.content[0].maintenanceType", is("Oil Change")))
+                .andExpect(jsonPath("$.totalElements", is(1)))
+                .andExpect(jsonPath("$.totalPages", is(1)));
     }
 
     @Test
