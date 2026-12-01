@@ -2,6 +2,7 @@ package com.starkgroup.vms.dto;
 
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
+import org.springframework.format.annotation.DateTimeFormat;
 import java.time.LocalDate;
 
 public class DriverRequest {
@@ -14,8 +15,10 @@ public class DriverRequest {
     @Size(max = 50, message = "License number must not exceed 50 characters")
     private String licenseNumber;
 
+    @DateTimeFormat(iso = DateTimeFormat.ISO.DATE)
     private LocalDate licenseRenewDate;
 
+    @DateTimeFormat(iso = DateTimeFormat.ISO.DATE)
     private LocalDate licenseExpiryDate;
 
     @NotBlank(message = "Phone number is required")

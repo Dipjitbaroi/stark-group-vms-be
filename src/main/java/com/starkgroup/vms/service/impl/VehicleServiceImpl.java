@@ -5,6 +5,7 @@ import com.starkgroup.vms.domain.Vehicle;
 import com.starkgroup.vms.dto.PageResponse;
 import com.starkgroup.vms.dto.VehicleRequest;
 import com.starkgroup.vms.dto.VehicleResponse;
+import com.starkgroup.vms.dto.VehicleSummaryResponse;
 import com.starkgroup.vms.exception.DriverNotFoundException;
 import com.starkgroup.vms.exception.DuplicateVehicleNumberException;
 import com.starkgroup.vms.exception.VehicleNotFoundException;
@@ -82,6 +83,17 @@ public class VehicleServiceImpl implements VehicleService {
         Specification<Vehicle> spec = buildSpecification(search, status, company, type, driverId);
         Page<Vehicle> page = vehicleRepository.findAll(spec, pageable);
         return PageResponse.fromPage(page.map(VehicleResponse::fromEntity));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public VehicleSummaryResponse getVehicleSummary() {
+        long total = vehicleRepository.count();
+        long active = vehicleRepository.countByStatusIgnoreCase("Active");
+        long maintenance = vehicleRepository.countByStatusIgnoreCase("Maintenance")
+                + vehicleRepository.countByStatusIgnoreCase("Under Maintenance");
+        long inactive = vehicleRepository.countByStatusIgnoreCase("Inactive");
+        return new VehicleSummaryResponse(total, active, maintenance, inactive);
     }
 
     @Override

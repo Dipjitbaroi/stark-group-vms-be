@@ -2,6 +2,7 @@ package com.starkgroup.vms.controller;
 
 import com.starkgroup.vms.dto.DriverRequest;
 import com.starkgroup.vms.dto.DriverResponse;
+import com.starkgroup.vms.dto.DriverSummaryResponse;
 import com.starkgroup.vms.service.DriverService;
 import jakarta.validation.Valid;
 import org.springframework.data.domain.PageRequest;
@@ -54,8 +55,17 @@ public class DriverController {
     }
 
     @GetMapping("/available")
-    public ResponseEntity<List<DriverResponse>> getAvailableDrivers() {
+    public ResponseEntity<List<DriverResponse>> getAvailableDrivers(
+            @RequestParam(required = false) String search) {
+        if (search != null && !search.isBlank()) {
+            return ResponseEntity.ok(driverService.getAvailableDrivers(search));
+        }
         return ResponseEntity.ok(driverService.getAvailableDrivers());
+    }
+
+    @GetMapping("/summary")
+    public ResponseEntity<DriverSummaryResponse> getDriverSummary() {
+        return ResponseEntity.ok(driverService.getDriverSummary());
     }
 
     @GetMapping("/{id}")
@@ -92,6 +102,11 @@ public class DriverController {
             @ModelAttribute @Valid DriverRequest request) {
         DriverResponse updated = driverService.updateDriver(id, request, file);
         return ResponseEntity.ok(updated);
+    }
+
+    @DeleteMapping("/{id}/file")
+    public ResponseEntity<DriverResponse> removeDriverFile(@PathVariable Long id) {
+        return ResponseEntity.ok(driverService.removeDriverFile(id));
     }
 
     @DeleteMapping("/{id}")

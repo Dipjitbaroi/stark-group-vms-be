@@ -87,4 +87,16 @@ class DriverServiceTest {
         assertThat(available).hasSize(1);
         assertThat(available.get(0).getName()).isEqualTo("James Rhodes");
     }
+
+    @Test
+    @DisplayName("Get available drivers with search query delegates to searchAvailableDrivers")
+    void getAvailableDriversWithSearch_ReturnsFilteredList() {
+        when(driverRepository.searchAvailableDrivers("Rhodes")).thenReturn(List.of(sampleDriver));
+
+        List<DriverResponse> available = driverService.getAvailableDrivers("  Rhodes  ");
+
+        assertThat(available).hasSize(1);
+        assertThat(available.get(0).getLicenseNumber()).isEqualTo("DL-STK-9011");
+        verify(driverRepository).searchAvailableDrivers("Rhodes");
+    }
 }

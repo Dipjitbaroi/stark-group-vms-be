@@ -4,6 +4,7 @@ import com.starkgroup.vms.domain.Driver;
 import com.starkgroup.vms.domain.Vehicle;
 import com.starkgroup.vms.dto.DriverRequest;
 import com.starkgroup.vms.dto.DriverResponse;
+import com.starkgroup.vms.dto.DriverSummaryResponse;
 import com.starkgroup.vms.dto.PageResponse;
 import com.starkgroup.vms.exception.DriverNotFoundException;
 import com.starkgroup.vms.exception.DuplicateLicenseNumberException;
@@ -22,6 +23,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
@@ -137,9 +139,31 @@ public class DriverServiceImpl implements DriverService {
     @Override
     @Transactional(readOnly = true)
     public List<DriverResponse> getAvailableDrivers() {
-        return driverRepository.findAvailableDrivers().stream()
+        return getAvailableDrivers(null);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<DriverResponse> getAvailableDrivers(String search) {
+        List<Driver> drivers = (search == null || search.isBlank())
+                ? driverRepository.findAvailableDrivers()
+                : driverRepository.searchAvailableDrivers(search.trim());
+        return drivers.stream()
                 .map(DriverResponse::fromEntity)
                 .toList();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public DriverSummaryResponse getDriverSummary() {
+        long total = driverRepository.count();
+        long active = driverRepository.countByStatusIgnoreCase("ACTIVE");
+        long assigned = vehicleRepository.countVehiclesWithDriver();
+        long unassigned = Math.max(0, total - assigned);
+        LocalDate today = LocalDate.now();
+        long expired = driverRepository.countExpiredLicenses(today);
+        long expiringSoon = driverRepository.countExpiringSoonLicenses(today, today.plusDays(30));
+        return new DriverSummaryResponse(total, active, assigned, unassigned, expired, expiringSoon);
     }
 
     @Override
@@ -159,6 +183,7 @@ public class DriverServiceImpl implements DriverService {
 
         if (file != null && !file.isEmpty()) {
             try {
+                cloudinaryService.deleteFileIfOwned(existing.getPublicId(), existing.getDocumentUrl());
                 String folder = "vms/drivers/" + licenseNumber.replaceAll("[^a-zA-Z0-9.-]", "_");
                 Map<String, String> uploadResult = cloudinaryService.uploadFile(file, folder);
                 existing.setDocumentUrl(uploadResult.get("url"));
@@ -167,10 +192,20 @@ public class DriverServiceImpl implements DriverService {
                 log.error("Failed to upload driver license document on update", e);
                 throw new RuntimeException("Failed to upload driver license document: " + e.getMessage());
             }
-        } else if (request.getDocumentUrl() != null && !request.getDocumentUrl().isBlank()) {
-            existing.setDocumentUrl(request.getDocumentUrl());
-            if (request.getPublicId() != null) {
-                existing.setPublicId(request.getPublicId());
+        } else if (request.getDocumentUrl() != null) {
+            String trimmedUrl = request.getDocumentUrl().trim();
+            if (trimmedUrl.isEmpty()) {
+                cloudinaryService.deleteFileIfOwned(existing.getPublicId(), existing.getDocumentUrl());
+                existing.setDocumentUrl(null);
+                existing.setPublicId(null);
+            } else {
+                if (!trimmedUrl.equals(existing.getDocumentUrl())) {
+                    cloudinaryService.deleteFileIfOwned(existing.getPublicId(), existing.getDocumentUrl());
+                    existing.setPublicId(request.getPublicId());
+                } else if (request.getPublicId() != null) {
+                    existing.setPublicId(request.getPublicId());
+                }
+                existing.setDocumentUrl(trimmedUrl);
             }
         }
 
@@ -206,10 +241,26 @@ public class DriverServiceImpl implements DriverService {
     }
 
     @Override
+    public DriverResponse removeDriverFile(Long id) {
+        Driver existing = driverRepository.findById(id)
+                .orElseThrow(() -> new DriverNotFoundException("Driver not found with ID: " + id));
+
+        cloudinaryService.deleteFileIfOwned(existing.getPublicId(), existing.getDocumentUrl());
+        existing.setDocumentUrl(null);
+        existing.setPublicId(null);
+        Driver saved = driverRepository.save(existing);
+
+        List<Vehicle> assignedVehicles = vehicleRepository.findByDriverId(id);
+        Vehicle assigned = assignedVehicles.isEmpty() ? null : assignedVehicles.get(0);
+        return DriverResponse.fromEntity(saved, assigned);
+    }
+
+    @Override
     public void deleteDriver(Long id) {
-        if (!driverRepository.existsById(id)) {
-            throw new DriverNotFoundException("Driver not found with ID: " + id);
-        }
+        Driver existing = driverRepository.findById(id)
+                .orElseThrow(() -> new DriverNotFoundException("Driver not found with ID: " + id));
+
+        cloudinaryService.deleteFileIfOwned(existing.getPublicId(), existing.getDocumentUrl());
 
         // Unassign from any vehicles before deletion
         List<Vehicle> assignedVehicles = vehicleRepository.findByDriverId(id);

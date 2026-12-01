@@ -2,6 +2,7 @@ package com.starkgroup.vms.controller;
 
 import com.starkgroup.vms.dto.MaintenanceRecordRequest;
 import com.starkgroup.vms.dto.MaintenanceRecordResponse;
+import com.starkgroup.vms.dto.MaintenanceSummaryResponse;
 import com.starkgroup.vms.service.MaintenanceService;
 import jakarta.validation.Valid;
 import org.springframework.data.domain.PageRequest;
@@ -58,6 +59,11 @@ public class MaintenanceController {
         }
 
         return ResponseEntity.ok(maintenanceService.getAllRecords(search, status));
+    }
+
+    @GetMapping("/api/maintenance/summary")
+    public ResponseEntity<MaintenanceSummaryResponse> getMaintenanceSummary() {
+        return ResponseEntity.ok(maintenanceService.getMaintenanceSummary());
     }
 
     @GetMapping("/api/maintenance/{id}")

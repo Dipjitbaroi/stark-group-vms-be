@@ -1,8 +1,11 @@
 package com.starkgroup.vms.controller;
 
+import com.starkgroup.vms.dto.DocumentSummaryResponse;
 import com.starkgroup.vms.dto.VehicleDocumentRequest;
 import com.starkgroup.vms.dto.VehicleDocumentResponse;
 import com.starkgroup.vms.service.VehicleDocumentService;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -36,8 +39,30 @@ public class VehicleDocumentController {
     }
 
     @GetMapping("/api/documents")
-    public ResponseEntity<List<VehicleDocumentResponse>> getAllDocuments() {
+    public ResponseEntity<?> getAllDocuments(
+            @RequestParam(required = false) String search,
+            @RequestParam(required = false) String documentType,
+            @RequestParam(required = false) String expiryStatus,
+            @RequestParam(required = false) Long vehicleId,
+            @RequestParam(required = false) Integer page,
+            @RequestParam(required = false) Integer size,
+            @RequestParam(defaultValue = "id") String sortBy,
+            @RequestParam(defaultValue = "desc") String sortDir) {
+
+        if (page != null) {
+            int pageSize = (size != null && size > 0) ? size : 10;
+            Sort.Direction direction = "asc".equalsIgnoreCase(sortDir) ? Sort.Direction.ASC : Sort.Direction.DESC;
+            PageRequest pageable = PageRequest.of(page, pageSize, Sort.by(direction, sortBy));
+            return ResponseEntity.ok(documentService.getDocumentsPaginated(
+                    search, documentType, expiryStatus, vehicleId, pageable));
+        }
+
         return ResponseEntity.ok(documentService.getAllDocuments());
+    }
+
+    @GetMapping("/api/documents/summary")
+    public ResponseEntity<DocumentSummaryResponse> getDocumentSummary() {
+        return ResponseEntity.ok(documentService.getDocumentSummary());
     }
 
     @GetMapping("/api/documents/{docId}")
@@ -107,6 +132,13 @@ public class VehicleDocumentController {
             @RequestBody VehicleDocumentRequest request) {
         VehicleDocumentResponse updated = documentService.updateDocument(vehicleId, docId, null, request);
         return ResponseEntity.ok(updated);
+    }
+
+    @DeleteMapping("/api/vehicles/{vehicleId}/documents/{docId}/file")
+    public ResponseEntity<VehicleDocumentResponse> removeDocumentFile(
+            @PathVariable Long vehicleId,
+            @PathVariable Long docId) {
+        return ResponseEntity.ok(documentService.removeDocumentFile(vehicleId, docId));
     }
 
     @DeleteMapping("/api/vehicles/{vehicleId}/documents/{docId}")

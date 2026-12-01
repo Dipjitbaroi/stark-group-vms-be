@@ -35,8 +35,8 @@ public class StarkGroupVmsApplication {
      * The .env file is strictly ignored by git and never committed.
      */
     private static void loadDotenv() {
-        File envFile = new File(".env");
-        if (!envFile.exists()) {
+        File envFile = findDotenvFile();
+        if (envFile == null) {
             return;
         }
 
@@ -66,6 +66,18 @@ public class StarkGroupVmsApplication {
             }
         } catch (Exception ignored) {
         }
+    }
+
+    private static File findDotenvFile() {
+        File dir = new File(System.getProperty("user.dir"));
+        for (int i = 0; i < 4 && dir != null; i++) {
+            File candidate = new File(dir, ".env");
+            if (candidate.exists() && candidate.isFile()) {
+                return candidate;
+            }
+            dir = dir.getParentFile();
+        }
+        return null;
     }
 
     private static void mapToSpringProperty(String key, String value) {

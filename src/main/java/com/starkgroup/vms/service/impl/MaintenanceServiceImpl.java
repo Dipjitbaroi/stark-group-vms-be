@@ -4,6 +4,7 @@ import com.starkgroup.vms.domain.MaintenanceRecord;
 import com.starkgroup.vms.domain.Vehicle;
 import com.starkgroup.vms.dto.MaintenanceRecordRequest;
 import com.starkgroup.vms.dto.MaintenanceRecordResponse;
+import com.starkgroup.vms.dto.MaintenanceSummaryResponse;
 import com.starkgroup.vms.dto.PageResponse;
 import com.starkgroup.vms.exception.MaintenanceRecordNotFoundException;
 import com.starkgroup.vms.exception.VehicleNotFoundException;
@@ -17,6 +18,7 @@ import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.math.BigDecimal;
 import java.util.List;
 
 @Service
@@ -115,6 +117,23 @@ public class MaintenanceServiceImpl implements MaintenanceService {
         Specification<MaintenanceRecord> spec = buildSpecification(search, status);
         Page<MaintenanceRecord> page = maintenanceRepository.findAll(spec, pageable);
         return PageResponse.fromPage(page.map(MaintenanceRecordResponse::fromEntity));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public MaintenanceSummaryResponse getMaintenanceSummary() {
+        long total = maintenanceRepository.count();
+        long completed = maintenanceRepository.countByStatusIgnoreCase("COMPLETED");
+        long inProgress = maintenanceRepository.countByStatusIgnoreCase("IN_PROGRESS");
+        long scheduled = maintenanceRepository.countByStatusIgnoreCase("SCHEDULED");
+        BigDecimal totalCost = maintenanceRepository.sumTotalCost();
+        return new MaintenanceSummaryResponse(
+                total,
+                completed,
+                inProgress,
+                scheduled,
+                totalCost != null ? totalCost : BigDecimal.ZERO
+        );
     }
 
     private Specification<MaintenanceRecord> buildSpecification(String search, String status) {

@@ -2,6 +2,8 @@ package com.starkgroup.vms.service.impl;
 
 import com.starkgroup.vms.domain.Vehicle;
 import com.starkgroup.vms.domain.VehicleDocument;
+import com.starkgroup.vms.dto.DocumentSummaryResponse;
+import com.starkgroup.vms.dto.PageResponse;
 import com.starkgroup.vms.dto.VehicleDocumentRequest;
 import com.starkgroup.vms.dto.VehicleDocumentResponse;
 import com.starkgroup.vms.exception.DocumentNotFoundException;
@@ -12,6 +14,9 @@ import com.starkgroup.vms.service.CloudinaryService;
 import com.starkgroup.vms.service.VehicleDocumentService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
@@ -59,7 +64,7 @@ public class VehicleDocumentServiceImpl implements VehicleDocumentService {
         }
 
         if (fileUrl == null || fileUrl.isBlank()) {
-            fileUrl = "https://res.cloudinary.com/stark-vms/image/upload/v1700000000/placeholder-document.pdf";
+            fileUrl = "";
         }
 
         VehicleDocument doc = new VehicleDocument(
@@ -97,10 +102,7 @@ public class VehicleDocumentServiceImpl implements VehicleDocumentService {
 
         if (file != null && !file.isEmpty()) {
             try {
-                // If old publicId exists, clean up from Cloudinary
-                if (doc.getPublicId() != null) {
-                    cloudinaryService.deleteFile(doc.getPublicId());
-                }
+                cloudinaryService.deleteFileIfOwned(doc.getPublicId(), doc.getFileUrl());
                 Map<String, String> uploadResult = cloudinaryService.uploadFile(file, "vms/documents/" + vehicle.getVehicleNumber());
                 doc.setFileUrl(uploadResult.get("url"));
                 doc.setPublicId(uploadResult.get("publicId"));
@@ -108,10 +110,20 @@ public class VehicleDocumentServiceImpl implements VehicleDocumentService {
                 log.error("Failed to re-upload document to Cloudinary", e);
                 throw new RuntimeException("Failed to update document file: " + e.getMessage());
             }
-        } else if (request.getFileUrl() != null && !request.getFileUrl().isBlank()) {
-            doc.setFileUrl(request.getFileUrl());
-            if (request.getPublicId() != null) {
-                doc.setPublicId(request.getPublicId());
+        } else if (request.getFileUrl() != null) {
+            String trimmedUrl = request.getFileUrl().trim();
+            if (trimmedUrl.isEmpty()) {
+                cloudinaryService.deleteFileIfOwned(doc.getPublicId(), doc.getFileUrl());
+                doc.setFileUrl("");
+                doc.setPublicId(null);
+            } else {
+                if (!trimmedUrl.equals(doc.getFileUrl())) {
+                    cloudinaryService.deleteFileIfOwned(doc.getPublicId(), doc.getFileUrl());
+                    doc.setPublicId(request.getPublicId());
+                } else if (request.getPublicId() != null) {
+                    doc.setPublicId(request.getPublicId());
+                }
+                doc.setFileUrl(trimmedUrl);
             }
         }
 
@@ -149,6 +161,86 @@ public class VehicleDocumentServiceImpl implements VehicleDocumentService {
 
     @Override
     @Transactional(readOnly = true)
+    public PageResponse<VehicleDocumentResponse> getDocumentsPaginated(
+            String search, String documentType, String expiryStatus, Long vehicleId, Pageable pageable) {
+        Specification<VehicleDocument> spec = buildSpecification(search, documentType, expiryStatus, vehicleId);
+        Page<VehicleDocument> page = documentRepository.findAll(spec, pageable);
+        return PageResponse.fromPage(page.map(VehicleDocumentResponse::fromEntity));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public DocumentSummaryResponse getDocumentSummary() {
+        LocalDate today = LocalDate.now();
+        LocalDate in30Days = today.plusDays(30);
+        long total = documentRepository.count();
+        long expired = documentRepository.countExpiredNonRegistrationDocuments(today);
+        long expiringSoon = documentRepository.countExpiringSoonNonRegistrationDocuments(today, in30Days);
+        long valid = documentRepository.countValidNonRegistrationDocuments(in30Days);
+        long permanent = documentRepository.countPermanentDocuments();
+        return new DocumentSummaryResponse(total, expired, expiringSoon, valid, permanent);
+    }
+
+    private Specification<VehicleDocument> buildSpecification(
+            String search, String documentType, String expiryStatus, Long vehicleId) {
+        Specification<VehicleDocument> spec = (root, query, cb) -> cb.conjunction();
+
+        if (vehicleId != null) {
+            spec = spec.and((root, query, cb) -> cb.equal(root.get("vehicle").get("id"), vehicleId));
+        }
+
+        if (documentType != null && !documentType.isBlank() && !documentType.equalsIgnoreCase("ALL")) {
+            String normalizedType = documentType.trim().toUpperCase();
+            spec = spec.and((root, query, cb) ->
+                    cb.equal(cb.upper(root.get("documentType")), normalizedType));
+        }
+
+        if (expiryStatus != null && !expiryStatus.isBlank() && !expiryStatus.equalsIgnoreCase("ALL")) {
+            String normalizedStatus = expiryStatus.trim().toUpperCase();
+            LocalDate today = LocalDate.now();
+            LocalDate in30Days = today.plusDays(30);
+
+            switch (normalizedStatus) {
+                case "PERMANENT" -> spec = spec.and((root, query, cb) -> cb.or(
+                        cb.equal(cb.upper(root.get("documentType")), "REGISTRATION"),
+                        cb.isNull(root.get("expiryDate"))
+                ));
+                case "EXPIRED" -> spec = spec.and((root, query, cb) -> cb.and(
+                        cb.notEqual(cb.upper(root.get("documentType")), "REGISTRATION"),
+                        cb.isNotNull(root.get("expiryDate")),
+                        cb.lessThan(root.get("expiryDate"), today)
+                ));
+                case "EXPIRING_SOON" -> spec = spec.and((root, query, cb) -> cb.and(
+                        cb.notEqual(cb.upper(root.get("documentType")), "REGISTRATION"),
+                        cb.isNotNull(root.get("expiryDate")),
+                        cb.greaterThanOrEqualTo(root.get("expiryDate"), today),
+                        cb.lessThanOrEqualTo(root.get("expiryDate"), in30Days)
+                ));
+                case "VALID" -> spec = spec.and((root, query, cb) -> cb.and(
+                        cb.notEqual(cb.upper(root.get("documentType")), "REGISTRATION"),
+                        cb.isNotNull(root.get("expiryDate")),
+                        cb.greaterThan(root.get("expiryDate"), in30Days)
+                ));
+                default -> {
+                }
+            }
+        }
+
+        if (search != null && !search.isBlank()) {
+            String pattern = "%" + search.trim().toLowerCase() + "%";
+            spec = spec.and((root, query, cb) -> cb.or(
+                    cb.like(cb.lower(root.join("vehicle", jakarta.persistence.criteria.JoinType.LEFT).get("vehicleNumber")), pattern),
+                    cb.like(cb.lower(cb.coalesce(root.get("documentNumber"), "")), pattern),
+                    cb.like(cb.lower(cb.coalesce(root.get("documentType"), "")), pattern),
+                    cb.like(cb.lower(cb.coalesce(root.get("notes"), "")), pattern)
+            ));
+        }
+
+        return spec;
+    }
+
+    @Override
+    @Transactional(readOnly = true)
     public VehicleDocumentResponse getDocumentById(Long docId) {
         VehicleDocument doc = documentRepository.findById(docId)
                 .orElseThrow(() -> new DocumentNotFoundException("Document not found with ID: " + docId));
@@ -164,11 +256,26 @@ public class VehicleDocumentServiceImpl implements VehicleDocumentService {
             throw new DocumentNotFoundException("Document " + docId + " does not belong to vehicle " + vehicleId);
         }
 
-        if (doc.getPublicId() != null) {
-            cloudinaryService.deleteFile(doc.getPublicId());
-        }
+        cloudinaryService.deleteFileIfOwned(doc.getPublicId(), doc.getFileUrl());
 
         documentRepository.delete(doc);
+    }
+
+    @Override
+    public VehicleDocumentResponse removeDocumentFile(Long vehicleId, Long docId) {
+        VehicleDocument doc = documentRepository.findById(docId)
+                .orElseThrow(() -> new DocumentNotFoundException("Document not found with ID: " + docId));
+
+        if (!doc.getVehicle().getId().equals(vehicleId)) {
+            throw new DocumentNotFoundException("Document " + docId + " does not belong to vehicle " + vehicleId);
+        }
+
+        cloudinaryService.deleteFileIfOwned(doc.getPublicId(), doc.getFileUrl());
+        doc.setFileUrl("");
+        doc.setPublicId(null);
+
+        VehicleDocument saved = documentRepository.save(doc);
+        return VehicleDocumentResponse.fromEntity(saved);
     }
 
     @Override

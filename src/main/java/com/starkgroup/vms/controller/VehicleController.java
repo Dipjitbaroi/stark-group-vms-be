@@ -2,6 +2,7 @@ package com.starkgroup.vms.controller;
 
 import com.starkgroup.vms.dto.VehicleRequest;
 import com.starkgroup.vms.dto.VehicleResponse;
+import com.starkgroup.vms.dto.VehicleSummaryResponse;
 import com.starkgroup.vms.service.VehicleService;
 import jakarta.validation.Valid;
 import org.springframework.data.domain.PageRequest;
@@ -51,6 +52,11 @@ public class VehicleController {
 
         List<VehicleResponse> vehicles = vehicleService.getAllVehicles(search, status, company, type);
         return ResponseEntity.ok(vehicles);
+    }
+
+    @GetMapping("/summary")
+    public ResponseEntity<VehicleSummaryResponse> getVehicleSummary() {
+        return ResponseEntity.ok(vehicleService.getVehicleSummary());
     }
 
     @GetMapping("/{id}")

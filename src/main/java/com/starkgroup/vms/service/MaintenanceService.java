@@ -2,6 +2,7 @@ package com.starkgroup.vms.service;
 
 import com.starkgroup.vms.dto.MaintenanceRecordRequest;
 import com.starkgroup.vms.dto.MaintenanceRecordResponse;
+import com.starkgroup.vms.dto.MaintenanceSummaryResponse;
 import com.starkgroup.vms.dto.PageResponse;
 import org.springframework.data.domain.Pageable;
 
@@ -22,4 +23,6 @@ public interface MaintenanceService {
     List<MaintenanceRecordResponse> getAllRecords(String search, String status);
 
     PageResponse<MaintenanceRecordResponse> getRecordsPaginated(String search, String status, Pageable pageable);
+
+    MaintenanceSummaryResponse getMaintenanceSummary();
 }

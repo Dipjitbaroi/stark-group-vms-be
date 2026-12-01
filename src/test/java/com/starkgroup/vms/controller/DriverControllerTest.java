@@ -125,6 +125,23 @@ class DriverControllerTest {
     }
 
     @Test
+    @DisplayName("GET /api/drivers/available?search=... queries filtered available drivers")
+    void getAvailableDriversWithSearch_Returns200() throws Exception {
+        DriverResponse resp = new DriverResponse(
+                2L, "Harold Hogan", "DL-STK-4420", LocalDate.now().plusYears(1),
+                "+1-555-0144", "happy@starkgroup.com", "ACTIVE",
+                null, null, LocalDateTime.now(), LocalDateTime.now()
+        );
+
+        when(driverService.getAvailableDrivers("hogan")).thenReturn(List.of(resp));
+
+        mockMvc.perform(get("/api/drivers/available").param("search", "hogan"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$", hasSize(1)))
+                .andExpect(jsonPath("$[0].name", is("Harold Hogan")));
+    }
+
+    @Test
     @DisplayName("POST /api/drivers creates driver and returns 201 Created")
     void createDriver_Returns201() throws Exception {
         DriverRequest req = new DriverRequest("Sam Wilson", "DL-STK-8821", LocalDate.now().plusYears(3), "+1-555-0188", "sam@stark.com", "ACTIVE");
@@ -157,6 +174,21 @@ class DriverControllerTest {
                         .content(objectMapper.writeValueAsString(req)))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.status", is(409)));
+    }
+
+    @Test
+    @DisplayName("DELETE /api/drivers/{id}/file removes driver file and returns 200 OK")
+    void removeDriverFile_Returns200() throws Exception {
+        DriverResponse resp = new DriverResponse(
+                1L, "James Rhodes", "DL-STK-9011", LocalDate.now().plusYears(2),
+                "+1-555-0191", "j.rhodes@starkgroup.com", "ACTIVE",
+                null, null, LocalDateTime.now(), LocalDateTime.now()
+        );
+        when(driverService.removeDriverFile(1L)).thenReturn(resp);
+
+        mockMvc.perform(delete("/api/drivers/1/file"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id", is(1)));
     }
 
     @Test

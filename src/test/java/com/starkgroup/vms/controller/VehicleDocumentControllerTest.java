@@ -2,6 +2,8 @@ package com.starkgroup.vms.controller;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
+import com.starkgroup.vms.dto.DocumentSummaryResponse;
+import com.starkgroup.vms.dto.PageResponse;
 import com.starkgroup.vms.dto.VehicleDocumentRequest;
 import com.starkgroup.vms.dto.VehicleDocumentResponse;
 import com.starkgroup.vms.exception.DocumentNotFoundException;
@@ -92,6 +94,45 @@ class VehicleDocumentControllerTest {
     }
 
     @Test
+    @DisplayName("GET /api/documents?page=0&size=8 returns paginated documents PageResponse")
+    void getDocumentsPaginated_Returns200AndPageResponse() throws Exception {
+        VehicleDocumentResponse doc = new VehicleDocumentResponse(
+                1L, 10L, "STK-8421", "TAX_TOKEN", "TAX-8421", "https://res.cloudinary.com/tax.pdf",
+                "public-1", LocalDate.now().minusMonths(2), LocalDate.now().plusDays(15),
+                "Annual Tax", "EXPIRING_SOON", 15L, LocalDateTime.now(), LocalDateTime.now()
+        );
+        PageResponse<VehicleDocumentResponse> pageResp = new PageResponse<>(
+                List.of(doc), 0, 8, 12L, 2, true, false
+        );
+
+        when(documentService.getDocumentsPaginated(any(), any(), any(), any(), any())).thenReturn(pageResp);
+
+        mockMvc.perform(get("/api/documents")
+                        .param("page", "0")
+                        .param("size", "8")
+                        .param("expiryStatus", "EXPIRING_SOON"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content", hasSize(1)))
+                .andExpect(jsonPath("$.totalElements", is(12)))
+                .andExpect(jsonPath("$.totalPages", is(2)));
+    }
+
+    @Test
+    @DisplayName("GET /api/documents/summary returns dedicated document analytics summary")
+    void getDocumentSummary_Returns200() throws Exception {
+        DocumentSummaryResponse summary = new DocumentSummaryResponse(20L, 2L, 3L, 10L, 5L);
+        when(documentService.getDocumentSummary()).thenReturn(summary);
+
+        mockMvc.perform(get("/api/documents/summary"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalDocuments", is(20)))
+                .andExpect(jsonPath("$.expiredDocuments", is(2)))
+                .andExpect(jsonPath("$.expiringSoonDocuments", is(3)))
+                .andExpect(jsonPath("$.validDocuments", is(10)))
+                .andExpect(jsonPath("$.permanentDocuments", is(5)));
+    }
+
+    @Test
     @DisplayName("POST /api/vehicles/{vehicleId}/documents with multipart upload returns 201 Created with renewDate")
     void uploadDocument_Multipart_Returns201() throws Exception {
         MockMultipartFile file = new MockMultipartFile("file", "insurance.pdf", "application/pdf", "Dummy PDF content".getBytes());
@@ -134,6 +175,22 @@ class VehicleDocumentControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$", hasSize(1)))
                 .andExpect(jsonPath("$[0].expiryStatus", is("EXPIRING_SOON")));
+    }
+
+    @Test
+    @DisplayName("DELETE /api/vehicles/{vehicleId}/documents/{docId}/file clears attached file and returns 200 OK")
+    void removeDocumentFile_Returns200() throws Exception {
+        VehicleDocumentResponse doc = new VehicleDocumentResponse(
+                1L, 10L, "STK-8421", "TAX_TOKEN", "TAX-123", "",
+                null, LocalDate.now(), LocalDate.now().plusYears(1),
+                "Cleared", "VALID", 365L, LocalDateTime.now(), LocalDateTime.now()
+        );
+        when(documentService.removeDocumentFile(10L, 1L)).thenReturn(doc);
+
+        mockMvc.perform(delete("/api/vehicles/10/documents/1/file"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id", is(1)))
+                .andExpect(jsonPath("$.fileUrl", is("")));
     }
 
     @Test

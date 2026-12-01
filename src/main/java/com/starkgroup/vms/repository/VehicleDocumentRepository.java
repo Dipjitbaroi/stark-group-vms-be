@@ -26,6 +26,18 @@ public interface VehicleDocumentRepository extends JpaRepository<VehicleDocument
     @Query("SELECT COUNT(d) FROM VehicleDocument d WHERE d.expiryDate IS NOT NULL AND d.expiryDate > :date")
     long countValidDocuments(@Param("date") LocalDate date);
 
+    @Query("SELECT COUNT(d) FROM VehicleDocument d WHERE UPPER(d.documentType) = 'REGISTRATION' OR d.expiryDate IS NULL")
+    long countPermanentDocuments();
+
+    @Query("SELECT COUNT(d) FROM VehicleDocument d WHERE UPPER(d.documentType) <> 'REGISTRATION' AND d.expiryDate IS NOT NULL AND d.expiryDate < :today")
+    long countExpiredNonRegistrationDocuments(@Param("today") LocalDate today);
+
+    @Query("SELECT COUNT(d) FROM VehicleDocument d WHERE UPPER(d.documentType) <> 'REGISTRATION' AND d.expiryDate IS NOT NULL AND d.expiryDate >= :today AND d.expiryDate <= :threshold")
+    long countExpiringSoonNonRegistrationDocuments(@Param("today") LocalDate today, @Param("threshold") LocalDate threshold);
+
+    @Query("SELECT COUNT(d) FROM VehicleDocument d WHERE UPPER(d.documentType) <> 'REGISTRATION' AND d.expiryDate IS NOT NULL AND d.expiryDate > :threshold")
+    long countValidNonRegistrationDocuments(@Param("threshold") LocalDate threshold);
+
     @Query("SELECT d FROM VehicleDocument d JOIN FETCH d.vehicle v ORDER BY d.createdAt DESC")
     List<VehicleDocument> findAllWithVehicle();
 
