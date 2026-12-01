@@ -1,12 +1,18 @@
 package com.starkgroup.vms.service.impl;
 
+import com.starkgroup.vms.domain.Driver;
 import com.starkgroup.vms.domain.Vehicle;
+import com.starkgroup.vms.dto.PageResponse;
 import com.starkgroup.vms.dto.VehicleRequest;
 import com.starkgroup.vms.dto.VehicleResponse;
+import com.starkgroup.vms.exception.DriverNotFoundException;
 import com.starkgroup.vms.exception.DuplicateVehicleNumberException;
 import com.starkgroup.vms.exception.VehicleNotFoundException;
+import com.starkgroup.vms.repository.DriverRepository;
 import com.starkgroup.vms.repository.VehicleRepository;
 import com.starkgroup.vms.service.VehicleService;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
@@ -19,9 +25,11 @@ import java.util.List;
 public class VehicleServiceImpl implements VehicleService {
 
     private final VehicleRepository vehicleRepository;
+    private final DriverRepository driverRepository;
 
-    public VehicleServiceImpl(VehicleRepository vehicleRepository) {
+    public VehicleServiceImpl(VehicleRepository vehicleRepository, DriverRepository driverRepository) {
         this.vehicleRepository = vehicleRepository;
+        this.driverRepository = driverRepository;
     }
 
     @Override
@@ -41,6 +49,12 @@ public class VehicleServiceImpl implements VehicleService {
                 request.getStatus()
         );
 
+        if (request.getDriverId() != null) {
+            Driver driver = driverRepository.findById(request.getDriverId())
+                    .orElseThrow(() -> new DriverNotFoundException("Driver not found with ID: " + request.getDriverId()));
+            vehicle.setDriver(driver);
+        }
+
         Vehicle saved = vehicleRepository.save(vehicle);
         return VehicleResponse.fromEntity(saved);
     }
@@ -54,39 +68,20 @@ public class VehicleServiceImpl implements VehicleService {
     @Override
     @Transactional(readOnly = true)
     public List<VehicleResponse> getAllVehicles(String search, String status, String company, String type) {
-        Specification<Vehicle> spec = (root, query, cb) -> cb.conjunction();
-
-        if (status != null && !status.isBlank() && !status.equalsIgnoreCase("All")) {
-            spec = spec.and((root, query, cb) ->
-                    cb.equal(cb.lower(root.get("status")), status.trim().toLowerCase()));
-        }
-
-        if (company != null && !company.isBlank() && !company.equalsIgnoreCase("All")) {
-            spec = spec.and((root, query, cb) ->
-                    cb.equal(root.get("company"), company.trim()));
-        }
-
-        if (type != null && !type.isBlank() && !type.equalsIgnoreCase("All")) {
-            spec = spec.and((root, query, cb) ->
-                    cb.equal(root.get("type"), type.trim()));
-        }
-
-        if (search != null && !search.isBlank()) {
-            String pattern = "%" + search.trim().toLowerCase() + "%";
-            spec = spec.and((root, query, cb) -> cb.or(
-                    cb.like(cb.lower(root.get("vehicleNumber")), pattern),
-                    cb.like(cb.lower(root.get("brand")), pattern),
-                    cb.like(cb.lower(root.get("model")), pattern),
-                    cb.like(cb.lower(root.get("company")), pattern),
-                    cb.like(cb.lower(root.get("type")), pattern)
-            ));
-        }
-
+        Specification<Vehicle> spec = buildSpecification(search, status, company, type, null);
         Sort sort = Sort.by(Sort.Direction.DESC, "id");
         return vehicleRepository.findAll(spec, sort)
                 .stream()
                 .map(VehicleResponse::fromEntity)
                 .toList();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public PageResponse<VehicleResponse> getVehiclesPaginated(String search, String status, String company, String type, Long driverId, Pageable pageable) {
+        Specification<Vehicle> spec = buildSpecification(search, status, company, type, driverId);
+        Page<Vehicle> page = vehicleRepository.findAll(spec, pageable);
+        return PageResponse.fromPage(page.map(VehicleResponse::fromEntity));
     }
 
     @Override
@@ -115,8 +110,49 @@ public class VehicleServiceImpl implements VehicleService {
         existing.setModel(request.getModel());
         existing.setStatus(request.getStatus());
 
+        if (request.getDriverId() != null) {
+            Driver driver = driverRepository.findById(request.getDriverId())
+                    .orElseThrow(() -> new DriverNotFoundException("Driver not found with ID: " + request.getDriverId()));
+            existing.setDriver(driver);
+        } else if (Boolean.TRUE.equals(request.getDriverId() == null && request.getClass().equals(VehicleRequest.class))) {
+            // If explicitly desired to keep or set to null
+            existing.setDriver(null);
+        }
+
         Vehicle updated = vehicleRepository.save(existing);
         return VehicleResponse.fromEntity(updated);
+    }
+
+    @Override
+    public VehicleResponse assignDriver(Long vehicleId, Long driverId) {
+        Vehicle vehicle = vehicleRepository.findById(vehicleId)
+                .orElseThrow(() -> new VehicleNotFoundException("Vehicle not found with ID: " + vehicleId));
+
+        Driver driver = driverRepository.findById(driverId)
+                .orElseThrow(() -> new DriverNotFoundException("Driver not found with ID: " + driverId));
+
+        // If driver was assigned to another vehicle, unassign them first
+        List<Vehicle> currentlyAssigned = vehicleRepository.findByDriverId(driverId);
+        for (Vehicle v : currentlyAssigned) {
+            if (!v.getId().equals(vehicleId)) {
+                v.setDriver(null);
+                vehicleRepository.save(v);
+            }
+        }
+
+        vehicle.setDriver(driver);
+        Vehicle saved = vehicleRepository.save(vehicle);
+        return VehicleResponse.fromEntity(saved);
+    }
+
+    @Override
+    public VehicleResponse unassignDriver(Long vehicleId) {
+        Vehicle vehicle = vehicleRepository.findById(vehicleId)
+                .orElseThrow(() -> new VehicleNotFoundException("Vehicle not found with ID: " + vehicleId));
+
+        vehicle.setDriver(null);
+        Vehicle saved = vehicleRepository.save(vehicle);
+        return VehicleResponse.fromEntity(saved);
     }
 
     @Override
@@ -125,6 +161,44 @@ public class VehicleServiceImpl implements VehicleService {
             throw new VehicleNotFoundException("Vehicle not found with ID: " + id);
         }
         vehicleRepository.deleteById(id);
+    }
+
+    private Specification<Vehicle> buildSpecification(String search, String status, String company, String type, Long driverId) {
+        Specification<Vehicle> spec = (root, query, cb) -> cb.conjunction();
+
+        if (status != null && !status.isBlank() && !status.equalsIgnoreCase("All")) {
+            spec = spec.and((root, query, cb) ->
+                    cb.equal(cb.lower(root.get("status")), status.trim().toLowerCase()));
+        }
+
+        if (company != null && !company.isBlank() && !company.equalsIgnoreCase("All")) {
+            spec = spec.and((root, query, cb) ->
+                    cb.equal(root.get("company"), company.trim()));
+        }
+
+        if (type != null && !type.isBlank() && !type.equalsIgnoreCase("All")) {
+            spec = spec.and((root, query, cb) ->
+                    cb.equal(root.get("type"), type.trim()));
+        }
+
+        if (driverId != null) {
+            spec = spec.and((root, query, cb) ->
+                    cb.equal(root.get("driver").get("id"), driverId));
+        }
+
+        if (search != null && !search.isBlank()) {
+            String pattern = "%" + search.trim().toLowerCase() + "%";
+            spec = spec.and((root, query, cb) -> cb.or(
+                    cb.like(cb.lower(root.get("vehicleNumber")), pattern),
+                    cb.like(cb.lower(root.get("brand")), pattern),
+                    cb.like(cb.lower(root.get("model")), pattern),
+                    cb.like(cb.lower(root.get("company")), pattern),
+                    cb.like(cb.lower(root.get("type")), pattern),
+                    cb.like(cb.lower(root.join("driver", jakarta.persistence.criteria.JoinType.LEFT).get("name")), pattern)
+            ));
+        }
+
+        return spec;
     }
 
     private String normalizeVehicleNumber(String vehicleNumber) {

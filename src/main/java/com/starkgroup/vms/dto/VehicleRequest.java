@@ -27,7 +27,9 @@ public class VehicleRequest {
 
     @NotBlank(message = "Status is required")
     @Size(max = 30, message = "Status must not exceed 30 characters")
-    private String status;
+    private String status; // Active, Inactive, Maintenance
+
+    private Long driverId; // Optional assigned driver ID
 
     public VehicleRequest() {
     }
@@ -39,6 +41,11 @@ public class VehicleRequest {
         this.brand = brand;
         this.model = model;
         this.status = status;
+    }
+
+    public VehicleRequest(String vehicleNumber, String company, String type, String brand, String model, String status, Long driverId) {
+        this(vehicleNumber, company, type, brand, model, status);
+        this.driverId = driverId;
     }
 
     public String getVehicleNumber() {
@@ -87,5 +94,13 @@ public class VehicleRequest {
 
     public void setStatus(String status) {
         this.status = status;
+    }
+
+    public Long getDriverId() {
+        return driverId;
+    }
+
+    public void setDriverId(Long driverId) {
+        this.driverId = driverId;
     }
 }

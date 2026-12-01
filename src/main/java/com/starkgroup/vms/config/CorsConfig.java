@@ -42,9 +42,15 @@ public class CorsConfig implements WebMvcConfigurer {
 
     @Override
     public void addInterceptors(InterceptorRegistry registry) {
-        // Protect all vehicle domain endpoints; keep login, root, and errors public
+        // Protect all fleet management domain endpoints; keep login, root, and errors public
         registry.addInterceptor(jwtAuthInterceptor)
-                .addPathPatterns("/api/vehicles", "/api/vehicles/**")
+                .addPathPatterns(
+                        "/api/vehicles", "/api/vehicles/**",
+                        "/api/drivers", "/api/drivers/**",
+                        "/api/maintenance", "/api/maintenance/**",
+                        "/api/documents", "/api/documents/**",
+                        "/api/dashboard", "/api/dashboard/**"
+                )
                 .excludePathPatterns("/api/auth/**", "/", "/error");
     }
 }

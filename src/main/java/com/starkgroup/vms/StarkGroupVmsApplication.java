@@ -106,6 +106,15 @@ public class StarkGroupVmsApplication {
             case "VMS_SEED_ENABLED":
                 setIfAbsent("vms.seed.enabled", value);
                 break;
+            case "CLOUDINARY_CLOUD_NAME":
+                setIfAbsent("cloudinary.cloud-name", value);
+                break;
+            case "CLOUDINARY_API_KEY":
+                setIfAbsent("cloudinary.api-key", value);
+                break;
+            case "CLOUDINARY_API_SECRET":
+                setIfAbsent("cloudinary.api-secret", value);
+                break;
             default:
                 break;
         }

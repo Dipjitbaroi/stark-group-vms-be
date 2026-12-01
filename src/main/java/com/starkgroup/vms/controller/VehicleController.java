@@ -4,6 +4,8 @@ import com.starkgroup.vms.dto.VehicleRequest;
 import com.starkgroup.vms.dto.VehicleResponse;
 import com.starkgroup.vms.service.VehicleService;
 import jakarta.validation.Valid;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -29,11 +31,24 @@ public class VehicleController {
     }
 
     @GetMapping
-    public ResponseEntity<List<VehicleResponse>> getAllVehicles(
+    public ResponseEntity<?> getAllVehicles(
             @RequestParam(required = false) String search,
             @RequestParam(required = false) String status,
             @RequestParam(required = false) String company,
-            @RequestParam(required = false) String type) {
+            @RequestParam(required = false) String type,
+            @RequestParam(required = false) Long driverId,
+            @RequestParam(required = false) Integer page,
+            @RequestParam(required = false) Integer size,
+            @RequestParam(defaultValue = "id") String sortBy,
+            @RequestParam(defaultValue = "desc") String sortDir) {
+
+        if (page != null) {
+            int pageSize = (size != null && size > 0) ? size : 10;
+            Sort.Direction direction = "asc".equalsIgnoreCase(sortDir) ? Sort.Direction.ASC : Sort.Direction.DESC;
+            PageRequest pageable = PageRequest.of(page, pageSize, Sort.by(direction, sortBy));
+            return ResponseEntity.ok(vehicleService.getVehiclesPaginated(search, status, company, type, driverId, pageable));
+        }
+
         List<VehicleResponse> vehicles = vehicleService.getAllVehicles(search, status, company, type);
         return ResponseEntity.ok(vehicles);
     }
@@ -55,6 +70,20 @@ public class VehicleController {
             @PathVariable Long id,
             @Valid @RequestBody VehicleRequest request) {
         VehicleResponse updated = vehicleService.updateVehicle(id, request);
+        return ResponseEntity.ok(updated);
+    }
+
+    @PutMapping("/{id}/assign-driver/{driverId}")
+    public ResponseEntity<VehicleResponse> assignDriver(
+            @PathVariable Long id,
+            @PathVariable Long driverId) {
+        VehicleResponse updated = vehicleService.assignDriver(id, driverId);
+        return ResponseEntity.ok(updated);
+    }
+
+    @DeleteMapping("/{id}/assign-driver")
+    public ResponseEntity<VehicleResponse> unassignDriver(@PathVariable Long id) {
+        VehicleResponse updated = vehicleService.unassignDriver(id);
         return ResponseEntity.ok(updated);
     }
 

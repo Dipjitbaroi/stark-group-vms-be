@@ -62,6 +62,9 @@ public final class TestEnvHelper {
             case "VMS_JWT_SECRET" -> System.setProperty("vms.jwt.secret", value);
             case "VMS_JWT_EXPIRATION_MS" -> System.setProperty("vms.jwt.expiration-ms", value);
             case "VMS_SEED_ENABLED" -> System.setProperty("vms.seed.enabled", value);
+            case "CLOUDINARY_CLOUD_NAME" -> System.setProperty("cloudinary.cloud-name", value);
+            case "CLOUDINARY_API_KEY" -> System.setProperty("cloudinary.api-key", value);
+            case "CLOUDINARY_API_SECRET" -> System.setProperty("cloudinary.api-secret", value);
             default -> {}
         }
     }

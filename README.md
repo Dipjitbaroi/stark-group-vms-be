@@ -69,6 +69,36 @@ CREATE TABLE vehicles (
 #### `POST /api/auth/login`
 Validates user credentials against configured administrative accounts and returns a session auth token.
 
+---
+
+### Fleet Management REST API Endpoints (All 10 Advanced Features)
+
+| Feature | Method | Endpoint | Description | Status Code |
+| :--- | :--- | :--- | :--- | :---: |
+| **1. Vehicle Documents** | `POST` | `/api/vehicles/{id}/documents` | Upload document to Cloudinary (multipart or JSON) | `201 Created` |
+| | `GET` | `/api/vehicles/{id}/documents` | Retrieve vehicle documents & file URLs | `200 OK` |
+| | `PUT` | `/api/vehicles/{id}/documents/{docId}` | Update document details or replace Cloudinary asset | `200 OK` |
+| | `DELETE` | `/api/vehicles/{id}/documents/{docId}` | Remove document & delete from Cloudinary | `204 No Content` |
+| **2. Document Expiry Tracking** | `GET` | `/api/documents/expiring` | Query expiring-soon (e.g. 30 days) and expired documents | `200 OK` |
+| **3. Maintenance Management** | `POST` | `/api/vehicles/{id}/maintenance` | Record maintenance service (date, type, cost, vendor, notes, status) | `201 Created` |
+| | `PUT` | `/api/maintenance/{id}` | Update maintenance record | `200 OK` |
+| | `DELETE` | `/api/maintenance/{id}` | Delete maintenance record | `204 No Content` |
+| **4. Maintenance History** | `GET` | `/api/vehicles/{id}/maintenance` | View historical service records for a specific vehicle | `200 OK` |
+| | `GET` | `/api/maintenance` | View fleet-wide maintenance logs with filter & pagination | `200 OK` |
+| **5. Status Management** | `PUT` | `/api/vehicles/{id}` | Update status (`ACTIVE`, `INACTIVE`, `MAINTENANCE`) | `200 OK` |
+| **6. Search & 7. Pagination** | `GET` | `/api/vehicles` | Search by Vehicle #, Brand, Model, Company, Type, Driver; Filter by status; Server-side pagination (`page`, `size`, `sortBy`, `sortDir`) | `200 OK` |
+| **8. Driver Management** | `GET` | `/api/drivers` | List drivers with search and status filtering | `200 OK` |
+| | `POST` | `/api/drivers` | Register new commercial fleet driver | `201 Created` |
+| | `GET` | `/api/drivers/{id}` | Get driver details and assigned vehicle | `200 OK` |
+| | `GET` | `/api/drivers/available` | List active drivers currently unassigned | `200 OK` |
+| | `PUT` | `/api/drivers/{id}` | Update driver info, license, and status | `200 OK` |
+| | `DELETE` | `/api/drivers/{id}` | Remove driver from registry | `204 No Content` |
+| **9. Driver-Vehicle Assignment** | `PUT` | `/api/vehicles/{id}/assign-driver/{driverId}` | Assign or change driver for a vehicle | `200 OK` |
+| | `DELETE` | `/api/vehicles/{id}/assign-driver` | Unassign driver from vehicle | `200 OK` |
+| **10. Dashboard & Summary** | `GET` | `/api/dashboard/summary` | Real-time statistics: total vehicles, active, maintenance, drivers, document expiry stats, maintenance costs | `200 OK` |
+
+---
+
 * **Request Body**:
   ```json
   {

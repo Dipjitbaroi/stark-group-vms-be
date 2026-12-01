@@ -1,14 +1,21 @@
 package com.starkgroup.vms.domain;
 
+import jakarta.persistence.CascadeType;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.FetchType;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.ManyToOne;
+import jakarta.persistence.OneToMany;
 import jakarta.persistence.PrePersist;
 import jakarta.persistence.PreUpdate;
 import jakarta.persistence.Table;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Objects;
 
 @Entity
@@ -35,7 +42,17 @@ public class Vehicle {
     private String model;
 
     @Column(name = "status", nullable = false, length = 30)
-    private String status;
+    private String status; // Active, Inactive, Maintenance
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "driver_id")
+    private Driver driver;
+
+    @OneToMany(mappedBy = "vehicle", cascade = CascadeType.ALL, orphanRemoval = true)
+    private List<VehicleDocument> documents = new ArrayList<>();
+
+    @OneToMany(mappedBy = "vehicle", cascade = CascadeType.ALL, orphanRemoval = true)
+    private List<MaintenanceRecord> maintenanceRecords = new ArrayList<>();
 
     @Column(name = "created_at", nullable = false, updatable = false)
     private LocalDateTime createdAt;
@@ -58,6 +75,11 @@ public class Vehicle {
     public Vehicle(Long id, String vehicleNumber, String company, String type, String brand, String model, String status) {
         this(vehicleNumber, company, type, brand, model, status);
         this.id = id;
+    }
+
+    public Vehicle(Long id, String vehicleNumber, String company, String type, String brand, String model, String status, Driver driver) {
+        this(id, vehicleNumber, company, type, brand, model, status);
+        this.driver = driver;
     }
 
     @PrePersist
@@ -133,6 +155,30 @@ public class Vehicle {
 
     public void setStatus(String status) {
         this.status = status != null ? status.trim() : null;
+    }
+
+    public Driver getDriver() {
+        return driver;
+    }
+
+    public void setDriver(Driver driver) {
+        this.driver = driver;
+    }
+
+    public List<VehicleDocument> getDocuments() {
+        return documents;
+    }
+
+    public void setDocuments(List<VehicleDocument> documents) {
+        this.documents = documents;
+    }
+
+    public List<MaintenanceRecord> getMaintenanceRecords() {
+        return maintenanceRecords;
+    }
+
+    public void setMaintenanceRecords(List<MaintenanceRecord> maintenanceRecords) {
+        this.maintenanceRecords = maintenanceRecords;
     }
 
     public LocalDateTime getCreatedAt() {
