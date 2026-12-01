@@ -54,6 +54,14 @@ class DashboardControllerTest {
         summary.setValidDocumentsCount(19);
         summary.setTotalMaintenanceJobs(8);
         summary.setTotalMaintenanceCost(new BigDecimal("7850.00"));
+        summary.setAverageMaintenanceCost(new BigDecimal("981.25"));
+        summary.setPermanentDocumentsCount(5);
+        summary.setMonthlyMaintenanceStats(List.of(
+                new DashboardSummaryResponse.MonthlyMaintenanceStat("2026-11", "Nov 26", 3, new BigDecimal("3200.00"), 2, 1, 0)
+        ));
+        summary.setVehiclesByCompany(List.of(
+                new DashboardSummaryResponse.CategoryBreakdownItem("Stark Logistics", 8, 6, 1, 1)
+        ));
         summary.setRecentMaintenance(List.of());
         summary.setUrgentDocuments(List.of());
 
@@ -66,7 +74,22 @@ class DashboardControllerTest {
                 .andExpect(jsonPath("$.maintenanceVehicles", is(3)))
                 .andExpect(jsonPath("$.totalDrivers", is(12)))
                 .andExpect(jsonPath("$.totalDocuments", is(25)))
+                .andExpect(jsonPath("$.permanentDocumentsCount", is(5)))
                 .andExpect(jsonPath("$.expiredDocumentsCount", is(2)))
-                .andExpect(jsonPath("$.expiringSoonDocumentsCount", is(4)));
+                .andExpect(jsonPath("$.expiringSoonDocumentsCount", is(4)))
+                .andExpect(jsonPath("$.monthlyMaintenanceStats[0].monthLabel", is("Nov 26")))
+                .andExpect(jsonPath("$.vehiclesByCompany[0].label", is("Stark Logistics")));
+    }
+
+    @Test
+    @DisplayName("GET /api/dashboard/summary?months=12 passes custom month window to service")
+    void getDashboardSummary_WithMonthsParam_CallsParameterizedService() throws Exception {
+        DashboardSummaryResponse summary = new DashboardSummaryResponse();
+        summary.setTotalVehicles(5);
+        when(dashboardService.getDashboardSummary(12)).thenReturn(summary);
+
+        mockMvc.perform(get("/api/dashboard/summary").param("months", "12"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalVehicles", is(5)));
     }
 }
