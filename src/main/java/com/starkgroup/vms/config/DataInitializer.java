@@ -2,16 +2,19 @@ package com.starkgroup.vms.config;
 
 import com.starkgroup.vms.domain.Driver;
 import com.starkgroup.vms.domain.MaintenanceRecord;
+import com.starkgroup.vms.domain.User;
 import com.starkgroup.vms.domain.Vehicle;
 import com.starkgroup.vms.domain.VehicleDocument;
 import com.starkgroup.vms.repository.DriverRepository;
 import com.starkgroup.vms.repository.MaintenanceRecordRepository;
+import com.starkgroup.vms.repository.UserRepository;
 import com.starkgroup.vms.repository.VehicleDocumentRepository;
 import com.starkgroup.vms.repository.VehicleRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.CommandLineRunner;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Component;
 
 import java.math.BigDecimal;
@@ -27,23 +30,43 @@ public class DataInitializer implements CommandLineRunner {
     private final DriverRepository driverRepository;
     private final VehicleDocumentRepository documentRepository;
     private final MaintenanceRecordRepository maintenanceRepository;
+    private final UserRepository userRepository;
+    private final PasswordEncoder passwordEncoder;
     private final boolean seedEnabled;
+    private final String adminUsername;
+    private final String adminPassword;
+    private final String adminFullName;
+    private final String adminRole;
 
     public DataInitializer(
             VehicleRepository vehicleRepository,
             DriverRepository driverRepository,
             VehicleDocumentRepository documentRepository,
             MaintenanceRecordRepository maintenanceRepository,
-            @Value("${vms.seed.enabled:true}") boolean seedEnabled) {
+            UserRepository userRepository,
+            PasswordEncoder passwordEncoder,
+            @Value("${vms.seed.enabled:true}") boolean seedEnabled,
+            @Value("${vms.auth.admin.username:}") String adminUsername,
+            @Value("${vms.auth.admin.password:}") String adminPassword,
+            @Value("${vms.auth.admin.fullName:Stark Group Admin}") String adminFullName,
+            @Value("${vms.auth.admin.role:FLEET_ADMIN}") String adminRole) {
         this.vehicleRepository = vehicleRepository;
         this.driverRepository = driverRepository;
         this.documentRepository = documentRepository;
         this.maintenanceRepository = maintenanceRepository;
+        this.userRepository = userRepository;
+        this.passwordEncoder = passwordEncoder;
         this.seedEnabled = seedEnabled;
+        this.adminUsername = adminUsername;
+        this.adminPassword = adminPassword;
+        this.adminFullName = adminFullName;
+        this.adminRole = adminRole;
     }
 
     @Override
     public void run(String... args) {
+        seedInitialAdminUser();
+
         if (!seedEnabled) {
             log.info("Database seeding is disabled (vms.seed.enabled=false).");
             return;
@@ -101,5 +124,35 @@ public class DataInitializer implements CommandLineRunner {
             maintenanceRepository.saveAll(records);
             log.info("Seeded fleet documents and maintenance records.");
         }
+    }
+
+    private void seedInitialAdminUser() {
+        String normalizedUsername = adminUsername != null ? adminUsername.trim() : "";
+        String rawPassword = adminPassword != null ? adminPassword : "";
+
+        if (normalizedUsername.isEmpty() || rawPassword.isEmpty()) {
+            log.warn("Bootstrap admin credentials not configured; skipping initial user creation.");
+            return;
+        }
+
+        if (userRepository.existsByUsernameIgnoreCase(normalizedUsername)) {
+            return;
+        }
+
+        String resolvedFullName = (adminFullName != null && !adminFullName.isBlank())
+                ? adminFullName.trim()
+                : normalizedUsername;
+        String resolvedRole = (adminRole != null && !adminRole.isBlank())
+                ? adminRole.trim()
+                : "FLEET_ADMIN";
+
+        User adminUser = new User(
+                normalizedUsername,
+                passwordEncoder.encode(rawPassword),
+                resolvedFullName,
+                resolvedRole
+        );
+        userRepository.save(adminUser);
+        log.info("Stored initial admin user '{}' in database with BCrypt password.", normalizedUsername);
     }
 }
