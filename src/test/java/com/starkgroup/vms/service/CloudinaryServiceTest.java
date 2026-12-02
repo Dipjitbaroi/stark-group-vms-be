@@ -1,5 +1,6 @@
 package com.starkgroup.vms.service;
 
+import com.starkgroup.vms.exception.FileSizeExceededException;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.mock.web.MockMultipartFile;
@@ -51,5 +52,17 @@ class CloudinaryServiceTest {
         assertThatThrownBy(() -> service.uploadFile(empty, "vms/documents"))
                 .isInstanceOf(IOException.class)
                 .hasMessageContaining("empty");
+    }
+
+    @Test
+    @DisplayName("uploadFile throws FileSizeExceededException when file exceeds 10MB")
+    void uploadFile_Exceeds10MB_ThrowsException() {
+        CloudinaryService service = new CloudinaryService("my-cloud", "key", "secret");
+        byte[] oversized = new byte[(10 * 1024 * 1024) + 1];
+        MockMultipartFile file = new MockMultipartFile("file", "huge.pdf", "application/pdf", oversized);
+
+        assertThatThrownBy(() -> service.uploadFile(file, "vms/documents"))
+                .isInstanceOf(FileSizeExceededException.class)
+                .hasMessageContaining("10MB");
     }
 }

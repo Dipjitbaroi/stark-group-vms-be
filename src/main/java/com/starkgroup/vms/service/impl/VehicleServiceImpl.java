@@ -8,8 +8,10 @@ import com.starkgroup.vms.dto.VehicleResponse;
 import com.starkgroup.vms.dto.VehicleSummaryResponse;
 import com.starkgroup.vms.exception.DriverNotFoundException;
 import com.starkgroup.vms.exception.DuplicateVehicleNumberException;
+import com.starkgroup.vms.exception.ResourceConflictException;
 import com.starkgroup.vms.exception.VehicleNotFoundException;
 import com.starkgroup.vms.repository.DriverRepository;
+import com.starkgroup.vms.repository.VehicleDocumentRepository;
 import com.starkgroup.vms.repository.VehicleRepository;
 import com.starkgroup.vms.service.VehicleService;
 import org.springframework.data.domain.Page;
@@ -27,10 +29,14 @@ public class VehicleServiceImpl implements VehicleService {
 
     private final VehicleRepository vehicleRepository;
     private final DriverRepository driverRepository;
+    private final VehicleDocumentRepository documentRepository;
 
-    public VehicleServiceImpl(VehicleRepository vehicleRepository, DriverRepository driverRepository) {
+    public VehicleServiceImpl(VehicleRepository vehicleRepository,
+                              DriverRepository driverRepository,
+                              VehicleDocumentRepository documentRepository) {
         this.vehicleRepository = vehicleRepository;
         this.driverRepository = driverRepository;
+        this.documentRepository = documentRepository;
     }
 
     @Override
@@ -53,6 +59,7 @@ public class VehicleServiceImpl implements VehicleService {
         if (request.getDriverId() != null) {
             Driver driver = driverRepository.findById(request.getDriverId())
                     .orElseThrow(() -> new DriverNotFoundException("Driver not found with ID: " + request.getDriverId()));
+            ensureDriverAvailableForVehicle(driver, null);
             vehicle.setDriver(driver);
         }
 
@@ -125,9 +132,9 @@ public class VehicleServiceImpl implements VehicleService {
         if (request.getDriverId() != null) {
             Driver driver = driverRepository.findById(request.getDriverId())
                     .orElseThrow(() -> new DriverNotFoundException("Driver not found with ID: " + request.getDriverId()));
+            ensureDriverAvailableForVehicle(driver, id);
             existing.setDriver(driver);
-        } else if (Boolean.TRUE.equals(request.getDriverId() == null && request.getClass().equals(VehicleRequest.class))) {
-            // If explicitly desired to keep or set to null
+        } else {
             existing.setDriver(null);
         }
 
@@ -143,14 +150,7 @@ public class VehicleServiceImpl implements VehicleService {
         Driver driver = driverRepository.findById(driverId)
                 .orElseThrow(() -> new DriverNotFoundException("Driver not found with ID: " + driverId));
 
-        // If driver was assigned to another vehicle, unassign them first
-        List<Vehicle> currentlyAssigned = vehicleRepository.findByDriverId(driverId);
-        for (Vehicle v : currentlyAssigned) {
-            if (!v.getId().equals(vehicleId)) {
-                v.setDriver(null);
-                vehicleRepository.save(v);
-            }
-        }
+        ensureDriverAvailableForVehicle(driver, vehicleId);
 
         vehicle.setDriver(driver);
         Vehicle saved = vehicleRepository.save(vehicle);
@@ -169,10 +169,44 @@ public class VehicleServiceImpl implements VehicleService {
 
     @Override
     public void deleteVehicle(Long id) {
-        if (!vehicleRepository.existsById(id)) {
-            throw new VehicleNotFoundException("Vehicle not found with ID: " + id);
+        Vehicle vehicle = vehicleRepository.findById(id)
+                .orElseThrow(() -> new VehicleNotFoundException("Vehicle not found with ID: " + id));
+
+        boolean hasDriver = vehicle.getDriver() != null;
+        boolean hasDocuments = documentRepository.existsByVehicleId(id);
+
+        if (hasDriver && hasDocuments) {
+            throw new ResourceConflictException(
+                    "Cannot delete vehicle '" + vehicle.getVehicleNumber()
+                            + "' because it has an assigned driver and attached documents. Unassign the driver and remove documents first."
+            );
         }
+        if (hasDriver) {
+            throw new ResourceConflictException(
+                    "Cannot delete vehicle '" + vehicle.getVehicleNumber()
+                            + "' because driver '" + vehicle.getDriver().getName()
+                            + "' is assigned to it. Unassign the driver first."
+            );
+        }
+        if (hasDocuments) {
+            throw new ResourceConflictException(
+                    "Cannot delete vehicle '" + vehicle.getVehicleNumber()
+                            + "' because it still has attached documents. Delete its documents first."
+            );
+        }
+
         vehicleRepository.deleteById(id);
+    }
+
+    private void ensureDriverAvailableForVehicle(Driver driver, Long targetVehicleId) {
+        List<Vehicle> currentlyAssigned = vehicleRepository.findByDriverId(driver.getId());
+        for (Vehicle assigned : currentlyAssigned) {
+            if (targetVehicleId == null || !assigned.getId().equals(targetVehicleId)) {
+                throw new ResourceConflictException(
+                        "Driver '" + driver.getName() + "' is already assigned to vehicle '" + assigned.getVehicleNumber() + "'."
+                );
+            }
+        }
     }
 
     private Specification<Vehicle> buildSpecification(String search, String status, String company, String type, Long driverId) {

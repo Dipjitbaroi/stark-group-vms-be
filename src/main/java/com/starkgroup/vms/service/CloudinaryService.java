@@ -2,6 +2,7 @@ package com.starkgroup.vms.service;
 
 import com.cloudinary.Cloudinary;
 import com.cloudinary.utils.ObjectUtils;
+import com.starkgroup.vms.exception.FileSizeExceededException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -18,6 +19,7 @@ import java.util.UUID;
 public class CloudinaryService {
 
     private static final Logger log = LoggerFactory.getLogger(CloudinaryService.class);
+    public static final long MAX_FILE_SIZE_BYTES = 10L * 1024 * 1024;
     private static final Set<String> IMAGE_EXTENSIONS = Set.of(
             ".png", ".jpg", ".jpeg", ".webp", ".gif", ".bmp"
     );
@@ -53,8 +55,16 @@ public class CloudinaryService {
         if (file == null || file.isEmpty()) {
             throw new IOException("Uploaded file is empty.");
         }
+        if (file.getSize() > MAX_FILE_SIZE_BYTES) {
+            throw new FileSizeExceededException("File size exceeds the maximum allowed limit of 10MB.");
+        }
         if (!isConfigured || cloudinary == null) {
             throw new IOException("Cloudinary credentials are not configured on the server.");
+        }
+
+        byte[] fileBytes = file.getBytes();
+        if (fileBytes.length > MAX_FILE_SIZE_BYTES) {
+            throw new FileSizeExceededException("File size exceeds the maximum allowed limit of 10MB.");
         }
 
         String originalName = file.getOriginalFilename() != null ? file.getOriginalFilename() : "document";
@@ -67,7 +77,7 @@ public class CloudinaryService {
         String publicId = (!cleanFolder.isBlank() ? cleanFolder + "/" : "") + UUID.randomUUID() + "_" + baseName;
 
         try {
-            Map<?, ?> uploadResult = cloudinary.uploader().upload(file.getBytes(), ObjectUtils.asMap(
+            Map<?, ?> uploadResult = cloudinary.uploader().upload(fileBytes, ObjectUtils.asMap(
                     "public_id", publicId,
                     "resource_type", resourceType,
                     "overwrite", true

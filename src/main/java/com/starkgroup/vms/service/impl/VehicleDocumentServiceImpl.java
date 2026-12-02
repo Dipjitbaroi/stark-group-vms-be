@@ -7,6 +7,7 @@ import com.starkgroup.vms.dto.PageResponse;
 import com.starkgroup.vms.dto.VehicleDocumentRequest;
 import com.starkgroup.vms.dto.VehicleDocumentResponse;
 import com.starkgroup.vms.exception.DocumentNotFoundException;
+import com.starkgroup.vms.exception.InvalidDocumentException;
 import com.starkgroup.vms.exception.VehicleNotFoundException;
 import com.starkgroup.vms.repository.VehicleDocumentRepository;
 import com.starkgroup.vms.repository.VehicleRepository;
@@ -24,13 +25,20 @@ import org.springframework.web.multipart.MultipartFile;
 import java.io.IOException;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 
 @Service
 @Transactional
 public class VehicleDocumentServiceImpl implements VehicleDocumentService {
 
     private static final Logger log = LoggerFactory.getLogger(VehicleDocumentServiceImpl.class);
+    private static final Set<String> EXPIRY_REQUIRED_TYPES = Set.of(
+            "TAX_TOKEN",
+            "INSURANCE",
+            "FITNESS_CERTIFICATE"
+    );
 
     private final VehicleDocumentRepository documentRepository;
     private final VehicleRepository vehicleRepository;
@@ -48,6 +56,8 @@ public class VehicleDocumentServiceImpl implements VehicleDocumentService {
     public VehicleDocumentResponse uploadAndCreateDocument(Long vehicleId, MultipartFile file, VehicleDocumentRequest request) {
         Vehicle vehicle = vehicleRepository.findById(vehicleId)
                 .orElseThrow(() -> new VehicleNotFoundException("Vehicle not found with ID: " + vehicleId));
+
+        validateExpiryDateRequirement(request.getDocumentType(), request.getExpiryDate());
 
         String fileUrl = request.getFileUrl();
         String publicId = request.getPublicId();
@@ -99,6 +109,11 @@ public class VehicleDocumentServiceImpl implements VehicleDocumentService {
         if (!doc.getVehicle().getId().equals(vehicleId)) {
             throw new DocumentNotFoundException("Document " + docId + " does not belong to vehicle " + vehicleId);
         }
+
+        String effectiveType = (request.getDocumentType() != null && !request.getDocumentType().isBlank())
+                ? request.getDocumentType()
+                : doc.getDocumentType();
+        validateExpiryDateRequirement(effectiveType, request.getExpiryDate());
 
         if (file != null && !file.isEmpty()) {
             try {
@@ -276,6 +291,16 @@ public class VehicleDocumentServiceImpl implements VehicleDocumentService {
 
         VehicleDocument saved = documentRepository.save(doc);
         return VehicleDocumentResponse.fromEntity(saved);
+    }
+
+    private void validateExpiryDateRequirement(String documentType, LocalDate expiryDate) {
+        if (documentType == null) {
+            return;
+        }
+        String normalized = documentType.trim().toUpperCase(Locale.ENGLISH);
+        if (EXPIRY_REQUIRED_TYPES.contains(normalized) && expiryDate == null) {
+            throw new InvalidDocumentException("Expiry date is required for " + normalized + " documents.");
+        }
     }
 
     @Override

@@ -6,6 +6,7 @@ import com.starkgroup.vms.dto.VehicleRequest;
 import com.starkgroup.vms.dto.VehicleResponse;
 import com.starkgroup.vms.exception.DuplicateVehicleNumberException;
 import com.starkgroup.vms.exception.GlobalExceptionHandler;
+import com.starkgroup.vms.exception.ResourceConflictException;
 import com.starkgroup.vms.exception.VehicleNotFoundException;
 import com.starkgroup.vms.service.VehicleService;
 import org.junit.jupiter.api.BeforeEach;
@@ -245,5 +246,29 @@ class VehicleControllerTest {
         mockMvc.perform(delete("/api/vehicles/99"))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.status", is(404)));
+    }
+
+    @Test
+    @DisplayName("DELETE /api/vehicles/{id} returns 409 Conflict when driver or documents are attached")
+    void deleteVehicle_InUse_Returns409() throws Exception {
+        doThrow(new ResourceConflictException("Cannot delete vehicle 'STK-8421' because it still has attached documents."))
+                .when(vehicleService).deleteVehicle(1L);
+
+        mockMvc.perform(delete("/api/vehicles/1"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.status", is(409)))
+                .andExpect(jsonPath("$.message", containsString("attached documents")));
+    }
+
+    @Test
+    @DisplayName("PUT /api/vehicles/{id}/assign-driver/{driverId} returns 409 Conflict when driver already assigned")
+    void assignDriver_AlreadyAssigned_Returns409() throws Exception {
+        when(vehicleService.assignDriver(1L, 5L))
+                .thenThrow(new ResourceConflictException("Driver 'James Rhodes' is already assigned to vehicle 'STK-2104'."));
+
+        mockMvc.perform(put("/api/vehicles/1/assign-driver/5"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.status", is(409)))
+                .andExpect(jsonPath("$.message", containsString("STK-2104")));
     }
 }

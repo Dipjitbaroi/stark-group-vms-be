@@ -1,10 +1,14 @@
 package com.starkgroup.vms.service;
 
+import com.starkgroup.vms.domain.Driver;
 import com.starkgroup.vms.domain.Vehicle;
 import com.starkgroup.vms.dto.VehicleRequest;
 import com.starkgroup.vms.dto.VehicleResponse;
 import com.starkgroup.vms.exception.DuplicateVehicleNumberException;
+import com.starkgroup.vms.exception.ResourceConflictException;
 import com.starkgroup.vms.exception.VehicleNotFoundException;
+import com.starkgroup.vms.repository.DriverRepository;
+import com.starkgroup.vms.repository.VehicleDocumentRepository;
 import com.starkgroup.vms.repository.VehicleRepository;
 import com.starkgroup.vms.service.impl.VehicleServiceImpl;
 import org.junit.jupiter.api.BeforeEach;
@@ -35,6 +39,12 @@ class VehicleServiceTest {
 
     @Mock
     private VehicleRepository vehicleRepository;
+
+    @Mock
+    private DriverRepository driverRepository;
+
+    @Mock
+    private VehicleDocumentRepository documentRepository;
 
     @InjectMocks
     private VehicleServiceImpl vehicleService;
@@ -233,9 +243,10 @@ class VehicleServiceTest {
     }
 
     @Test
-    @DisplayName("Deleting a vehicle succeeds when vehicle exists")
+    @DisplayName("Deleting a vehicle succeeds when vehicle exists and has no driver or documents")
     void deleteVehicle_Success() {
-        when(vehicleRepository.existsById(1L)).thenReturn(true);
+        when(vehicleRepository.findById(1L)).thenReturn(Optional.of(sampleVehicle));
+        when(documentRepository.existsByVehicleId(1L)).thenReturn(false);
 
         vehicleService.deleteVehicle(1L);
 
@@ -245,12 +256,73 @@ class VehicleServiceTest {
     @Test
     @DisplayName("Deleting a vehicle throws VehicleNotFoundException when vehicle does not exist")
     void deleteVehicle_NotFound_ThrowsException() {
-        when(vehicleRepository.existsById(99L)).thenReturn(false);
+        when(vehicleRepository.findById(99L)).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> vehicleService.deleteVehicle(99L))
                 .isInstanceOf(VehicleNotFoundException.class)
                 .hasMessage("Vehicle not found with ID: 99");
 
         verify(vehicleRepository, never()).deleteById(anyLong());
+    }
+
+    @Test
+    @DisplayName("Deleting a vehicle with an assigned driver throws ResourceConflictException")
+    void deleteVehicle_WithAssignedDriver_ThrowsConflict() {
+        Driver driver = new Driver(5L, "James Rhodes", "DL-9011", null, "+1-555-0191", null, "ACTIVE");
+        sampleVehicle.setDriver(driver);
+        when(vehicleRepository.findById(1L)).thenReturn(Optional.of(sampleVehicle));
+        when(documentRepository.existsByVehicleId(1L)).thenReturn(false);
+
+        assertThatThrownBy(() -> vehicleService.deleteVehicle(1L))
+                .isInstanceOf(ResourceConflictException.class)
+                .hasMessageContaining("assigned to it");
+
+        verify(vehicleRepository, never()).deleteById(anyLong());
+    }
+
+    @Test
+    @DisplayName("Deleting a vehicle with attached documents throws ResourceConflictException")
+    void deleteVehicle_WithDocuments_ThrowsConflict() {
+        when(vehicleRepository.findById(1L)).thenReturn(Optional.of(sampleVehicle));
+        when(documentRepository.existsByVehicleId(1L)).thenReturn(true);
+
+        assertThatThrownBy(() -> vehicleService.deleteVehicle(1L))
+                .isInstanceOf(ResourceConflictException.class)
+                .hasMessageContaining("attached documents");
+
+        verify(vehicleRepository, never()).deleteById(anyLong());
+    }
+
+    @Test
+    @DisplayName("Deleting a vehicle with both driver and documents throws ResourceConflictException")
+    void deleteVehicle_WithDriverAndDocuments_ThrowsConflict() {
+        Driver driver = new Driver(5L, "James Rhodes", "DL-9011", null, "+1-555-0191", null, "ACTIVE");
+        sampleVehicle.setDriver(driver);
+        when(vehicleRepository.findById(1L)).thenReturn(Optional.of(sampleVehicle));
+        when(documentRepository.existsByVehicleId(1L)).thenReturn(true);
+
+        assertThatThrownBy(() -> vehicleService.deleteVehicle(1L))
+                .isInstanceOf(ResourceConflictException.class)
+                .hasMessageContaining("assigned driver and attached documents");
+
+        verify(vehicleRepository, never()).deleteById(anyLong());
+    }
+
+    @Test
+    @DisplayName("Assigning a driver already assigned to another vehicle throws ResourceConflictException")
+    void assignDriver_AlreadyAssignedToAnotherVehicle_ThrowsConflict() {
+        Driver driver = new Driver(5L, "James Rhodes", "DL-9011", null, "+1-555-0191", null, "ACTIVE");
+        Vehicle otherVehicle = new Vehicle(2L, "STK-2104", "Stark Logistics", "Van", "Mercedes", "Sprinter", "Active");
+        otherVehicle.setDriver(driver);
+
+        when(vehicleRepository.findById(1L)).thenReturn(Optional.of(sampleVehicle));
+        when(driverRepository.findById(5L)).thenReturn(Optional.of(driver));
+        when(vehicleRepository.findByDriverId(5L)).thenReturn(List.of(otherVehicle));
+
+        assertThatThrownBy(() -> vehicleService.assignDriver(1L, 5L))
+                .isInstanceOf(ResourceConflictException.class)
+                .hasMessageContaining("already assigned to vehicle 'STK-2104'");
+
+        verify(vehicleRepository, never()).save(any(Vehicle.class));
     }
 }

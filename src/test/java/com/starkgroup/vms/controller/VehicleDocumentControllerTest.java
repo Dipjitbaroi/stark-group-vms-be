@@ -7,7 +7,9 @@ import com.starkgroup.vms.dto.PageResponse;
 import com.starkgroup.vms.dto.VehicleDocumentRequest;
 import com.starkgroup.vms.dto.VehicleDocumentResponse;
 import com.starkgroup.vms.exception.DocumentNotFoundException;
+import com.starkgroup.vms.exception.FileSizeExceededException;
 import com.starkgroup.vms.exception.GlobalExceptionHandler;
+import com.starkgroup.vms.exception.InvalidDocumentException;
 import com.starkgroup.vms.service.VehicleDocumentService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -200,5 +202,39 @@ class VehicleDocumentControllerTest {
 
         mockMvc.perform(delete("/api/vehicles/10/documents/1"))
                 .andExpect(status().isNoContent());
+    }
+
+    @Test
+    @DisplayName("POST /api/vehicles/{vehicleId}/documents returns 400 when expiryDate is missing for TAX_TOKEN")
+    void createDocument_MissingExpiryDate_Returns400() throws Exception {
+        when(documentService.createDocument(eq(10L), any(VehicleDocumentRequest.class)))
+                .thenThrow(new InvalidDocumentException("Expiry date is required for TAX_TOKEN documents."));
+
+        VehicleDocumentRequest req = new VehicleDocumentRequest(
+                "TAX_TOKEN", "TAX-1", "https://example.com/tax.pdf", null, LocalDate.now(), null, null
+        );
+
+        mockMvc.perform(post("/api/vehicles/10/documents")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(req)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.status", is(400)))
+                .andExpect(jsonPath("$.message", is("Expiry date is required for TAX_TOKEN documents.")));
+    }
+
+    @Test
+    @DisplayName("POST /api/vehicles/{vehicleId}/documents returns 413 when file exceeds 10MB")
+    void uploadDocument_OversizedFile_Returns413() throws Exception {
+        MockMultipartFile file = new MockMultipartFile("file", "big.pdf", "application/pdf", "data".getBytes());
+
+        when(documentService.uploadAndCreateDocument(eq(10L), any(), any(VehicleDocumentRequest.class)))
+                .thenThrow(new FileSizeExceededException("File size exceeds the maximum allowed limit of 10MB."));
+
+        mockMvc.perform(multipart("/api/vehicles/10/documents")
+                        .file(file)
+                        .param("documentType", "REGISTRATION"))
+                .andExpect(status().isPayloadTooLarge())
+                .andExpect(jsonPath("$.status", is(413)))
+                .andExpect(jsonPath("$.message", is("File size exceeds the maximum allowed limit of 10MB.")));
     }
 }

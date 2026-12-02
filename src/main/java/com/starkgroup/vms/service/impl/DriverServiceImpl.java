@@ -8,6 +8,7 @@ import com.starkgroup.vms.dto.DriverSummaryResponse;
 import com.starkgroup.vms.dto.PageResponse;
 import com.starkgroup.vms.exception.DriverNotFoundException;
 import com.starkgroup.vms.exception.DuplicateLicenseNumberException;
+import com.starkgroup.vms.exception.ResourceConflictException;
 import com.starkgroup.vms.repository.DriverRepository;
 import com.starkgroup.vms.repository.VehicleRepository;
 import com.starkgroup.vms.service.CloudinaryService;
@@ -223,8 +224,9 @@ public class DriverServiceImpl implements DriverService {
             List<Vehicle> currentlyAssigned = vehicleRepository.findByDriverId(id);
             for (Vehicle cv : currentlyAssigned) {
                 if (!cv.getId().equals(request.getAssignedVehicleId())) {
-                    cv.setDriver(null);
-                    vehicleRepository.save(cv);
+                    throw new ResourceConflictException(
+                            "Driver '" + existing.getName() + "' is already assigned to vehicle '" + cv.getVehicleNumber() + "'."
+                    );
                 }
             }
             Vehicle targetVehicle = vehicleRepository.findById(request.getAssignedVehicleId()).orElse(null);
@@ -260,15 +262,16 @@ public class DriverServiceImpl implements DriverService {
         Driver existing = driverRepository.findById(id)
                 .orElseThrow(() -> new DriverNotFoundException("Driver not found with ID: " + id));
 
-        cloudinaryService.deleteFileIfOwned(existing.getPublicId(), existing.getDocumentUrl());
-
-        // Unassign from any vehicles before deletion
         List<Vehicle> assignedVehicles = vehicleRepository.findByDriverId(id);
-        for (Vehicle v : assignedVehicles) {
-            v.setDriver(null);
-            vehicleRepository.save(v);
+        if (!assignedVehicles.isEmpty()) {
+            throw new ResourceConflictException(
+                    "Cannot delete driver '" + existing.getName()
+                            + "' because they are assigned to vehicle '" + assignedVehicles.get(0).getVehicleNumber()
+                            + "'. Unassign the driver first."
+            );
         }
 
+        cloudinaryService.deleteFileIfOwned(existing.getPublicId(), existing.getDocumentUrl());
         driverRepository.deleteById(id);
     }
 

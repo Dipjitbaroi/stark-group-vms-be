@@ -9,6 +9,7 @@ import org.springframework.validation.FieldError;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
 
 import java.util.HashMap;
@@ -39,6 +40,43 @@ public class GlobalExceptionHandler {
                 ex.getMessage()
         );
         return ResponseEntity.status(HttpStatus.CONFLICT).body(response);
+    }
+
+    @ExceptionHandler(ResourceConflictException.class)
+    public ResponseEntity<ErrorResponse> handleResourceConflict(ResourceConflictException ex) {
+        log.warn("Resource conflict: {}", ex.getMessage());
+        ErrorResponse response = new ErrorResponse(
+                HttpStatus.CONFLICT.value(),
+                HttpStatus.CONFLICT.getReasonPhrase(),
+                ex.getMessage()
+        );
+        return ResponseEntity.status(HttpStatus.CONFLICT).body(response);
+    }
+
+    @ExceptionHandler(InvalidDocumentException.class)
+    public ResponseEntity<ErrorResponse> handleInvalidDocument(InvalidDocumentException ex) {
+        log.warn("Invalid document payload: {}", ex.getMessage());
+        ErrorResponse response = new ErrorResponse(
+                HttpStatus.BAD_REQUEST.value(),
+                HttpStatus.BAD_REQUEST.getReasonPhrase(),
+                ex.getMessage()
+        );
+        return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(response);
+    }
+
+    @ExceptionHandler({FileSizeExceededException.class, MaxUploadSizeExceededException.class})
+    public ResponseEntity<ErrorResponse> handleFileSizeExceeded(Exception ex) {
+        HttpStatus payloadTooLarge = HttpStatus.valueOf(413);
+        String msg = (ex instanceof FileSizeExceededException && ex.getMessage() != null && !ex.getMessage().isBlank())
+                ? ex.getMessage()
+                : "File size exceeds the maximum allowed limit of 10MB.";
+        log.warn("File upload rejected (size limit): {}", msg);
+        ErrorResponse response = new ErrorResponse(
+                payloadTooLarge.value(),
+                payloadTooLarge.getReasonPhrase(),
+                msg
+        );
+        return ResponseEntity.status(payloadTooLarge).body(response);
     }
 
     @ExceptionHandler(VehicleNotFoundException.class)

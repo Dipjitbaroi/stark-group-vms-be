@@ -15,6 +15,8 @@ public interface VehicleDocumentRepository extends JpaRepository<VehicleDocument
 
     List<VehicleDocument> findByVehicleIdOrderByCreatedAtDesc(Long vehicleId);
 
+    boolean existsByVehicleId(Long vehicleId);
+
     List<VehicleDocument> findByExpiryDateBefore(LocalDate date);
 
     List<VehicleDocument> findByExpiryDateBetween(LocalDate start, LocalDate end);
